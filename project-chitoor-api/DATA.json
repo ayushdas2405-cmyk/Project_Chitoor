@@ -1,0 +1,132 @@
+[
+  {
+    "tree_id": "TR-1001",
+    "common_name": "Banyan Tree",
+    "scientific_name": "Ficus benghalensis",
+    "age_years": 85,
+    "height_meters": 22.5,
+    "trunk_diameter_cm": 190,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9716,
+      "longitude": 77.5946
+    }
+  },
+  {
+    "tree_id": "TR-1002",
+    "common_name": "Neem Tree",
+    "scientific_name": "Azadirachta indica",
+    "age_years": 32,
+    "height_meters": 14.2,
+    "trunk_diameter_cm": 68,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9752,
+      "longitude": 77.6012
+    }
+  },
+  {
+    "tree_id": "TR-1003",
+    "common_name": "Gulmohar",
+    "scientific_name": "Delonix regia",
+    "age_years": 18,
+    "height_meters": 11.0,
+    "trunk_diameter_cm": 45,
+    "health_status": "Fair",
+    "location": {
+      "latitude": 12.9689,
+      "longitude": 77.5891
+    }
+  },
+  {
+    "tree_id": "TR-1004",
+    "common_name": "Rain Tree",
+    "scientific_name": "Samanea saman",
+    "age_years": 54,
+    "height_meters": 24.8,
+    "trunk_diameter_cm": 140,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9801,
+      "longitude": 77.5988
+    }
+  },
+  {
+    "tree_id": "TR-1005",
+    "common_name": "Silver Oak",
+    "scientific_name": "Grevillea robusta",
+    "age_years": 25,
+    "height_meters": 19.5,
+    "trunk_diameter_cm": 55,
+    "health_status": "Needs Pruning",
+    "location": {
+      "latitude": 12.9645,
+      "longitude": 77.6054
+    }
+  },
+  {
+    "tree_id": "TR-1006",
+    "common_name": "Tamarind",
+    "scientific_name": "Tamarindus indica",
+    "age_years": 60,
+    "height_meters": 18.0,
+    "trunk_diameter_cm": 115,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9774,
+      "longitude": 77.5832
+    }
+  },
+  {
+    "tree_id": "TR-1007",
+    "common_name": "Peepal Tree",
+    "scientific_name": "Ficus religiosa",
+    "age_years": 72,
+    "height_meters": 21.3,
+    "trunk_diameter_cm": 165,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9702,
+      "longitude": 77.6110
+    }
+  },
+  {
+    "tree_id": "TR-1008",
+    "common_name": "Mango Tree",
+    "scientific_name": "Mangifera indica",
+    "age_years": 29,
+    "height_meters": 13.5,
+    "trunk_diameter_cm": 72,
+    "health_status": "Pest Infestation",
+    "location": {
+      "latitude": 12.9618,
+      "longitude": 77.5920
+    }
+  },
+  {
+    "tree_id": "TR-1009",
+    "common_name": "Jacaranda",
+    "scientific_name": "Jacaranda mimosifolia",
+    "age_years": 15,
+    "height_meters": 9.8,
+    "trunk_diameter_cm": 38,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9830,
+      "longitude": 77.6041
+    }
+  },
+  {
+    "tree_id": "TR-1010",
+    "common_name": "Indian Rosewood",
+    "scientific_name": "Dalbergia latifolia",
+    "age_years": 41,
+    "height_meters": 17.6,
+    "trunk_diameter_cm": 88,
+    "health_status": "Healthy",
+    "location": {
+      "latitude": 12.9740,
+      "longitude": 77.5875
+    }
+  }
+]
