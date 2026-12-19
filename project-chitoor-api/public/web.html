@@ -83,14 +83,15 @@ details.tech summary{cursor:pointer;color:var(--mute);font-size:.88rem;font-weig
 <div id="app"></div>
 <script>
 const API="/api";
-const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=d=>new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
 const fmtDT=d=>new Date(d).toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"});
+const todayStr=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 const core=e=>{const{hash,prev,...c}=e;return e.prev+JSON.stringify(c)};
 async function add(t,e){e.t=e.t||new Date().toISOString();e.prev=t.events.length?t.events[t.events.length-1].hash:"0";e.hash=(await sha(core(e))).slice(0,16);t.events.push(e)}
 async function verify(t){let p="0";for(const e of t.events){if(e.prev!==p||(await sha(core(e))).slice(0,16)!==e.hash)return false;p=e.hash}return true}
-let S={user:null,role:"donor",tab:"find",trees:[],photos:{},sel:null,found:null,q:null,flash:"",direct:null,dq:"",fromQr:false,showQrGrid:false};
+let S={user:null,role:"donor",tab:"find",trees:[],photos:{},sel:null,found:null,q:null,flash:"",direct:null,dq:"",dErr:"",fromQr:false,showQrGrid:false};
 function parseTreeQuery(raw){
  const s=String(raw||"").trim();
  if(!s)return"";
@@ -128,17 +129,21 @@ async function loadPhotos(list){
  }
  await Promise.all([...keys].map(fetchPhotoById));
 }
+async function refreshData(){
+ try{const r=await fetch(`${API}/trees`);if(r.ok){S.trees=await r.json();await loadPhotos(S.trees)}}catch(e){console.error("Load failed:",e)}
+}
 async function init(){
  const qp=new URLSearchParams(location.search).get("tree");
  if(qp){S.direct=parseTreeQuery(qp);S.dq=S.direct;S.fromQr=true}
- try{const r=await fetch(`${API}/trees`);if(r.ok)S.trees=await r.json()}catch(e){console.error("Load failed:",e)}
- await loadPhotos(S.trees);
+ await refreshData();
  draw()}
-window.addEventListener("popstate",ev=>{
+window.addEventListener("popstate",async ev=>{
  const qp=new URLSearchParams(location.search).get("tree");
+ S.dErr="";
  if(qp){S.direct=parseTreeQuery(qp);S.dq=S.direct;S.fromQr=true}
  else if(ev.state&&ev.state.direct){S.direct="";S.dq="";S.fromQr=false}
  else{S.direct=null;S.dq="";S.fromQr=false}
+ if(S.direct!==null)await refreshData();
  draw();
 });
 const checksOf=t=>t.events.filter(e=>e.type=="check");
@@ -266,24 +271,30 @@ async function chain(id,b){
 }
 async function openDirect(id,fromQr=false){
  const clean=parseTreeQuery(id);
- S.direct=clean;S.dq=clean;S.fromQr=Boolean(fromQr&&clean);
+ S.direct=clean;S.dq=clean;S.fromQr=Boolean(fromQr&&clean);S.dErr="";
  try{
   const target=clean?`${location.pathname}?tree=${encodeURIComponent(clean)}`:location.pathname;
   if(location.pathname+location.search!==target)history.pushState({direct:true,tree:clean},"",target);
  }catch(e){}
- if(clean&&!S.trees.some(x=>x.id.toUpperCase()==clean)){
-  try{const r=await fetch(`${API}/trees`);if(r.ok){S.trees=await r.json();await loadPhotos(S.trees)}}catch(e){}
- }
+ await refreshData();
  draw();window.scrollTo(0,0);
 }
 function exitDirect(){
- S.direct=null;S.dq="";S.fromQr=false;
+ S.direct=null;S.dq="";S.dErr="";S.fromQr=false;
  try{history.pushState({direct:false},"",location.pathname)}catch(e){}
  draw();
 }
 function lookDirect(){
  const raw=$("#dq").value;
  const q=parseTreeQuery(raw);
+ if(!q){
+  S.direct="";S.dq="";S.fromQr=false;
+  S.dErr="Enter a Tree ID (for example, CHT-001) or paste a QR link to look up.";
+  draw();
+  const el=$("#dq");if(el){el.focus();el.scrollIntoView({behavior:"smooth",block:"center"})}
+  return;
+ }
+ S.dErr="";
  openDirect(q,raw.includes("?tree="));
 }
 function qrDirectoryHtml(){
@@ -291,7 +302,7 @@ function qrDirectoryHtml(){
  if(!S.showQrGrid){
   return`<div class="grid">${S.trees.slice().reverse().map(x=>`<button type="button" class="tile ${S.direct==x.id.toUpperCase()?"selected":""}" onclick="openDirect('${esc(x.id)}',false)"><b>${esc(x.id)}</b><br><span class="mut">${esc(x.species)} · ${esc(x.cluster)}</span><br>${stakeholderPill(x)}${testBadge(x)}<br><span class="mut">${checksOf(x).length} inspection(s)</span></button>`).join("")}</div>`;
  }
- return`<p class="mut" style="margin:.3rem 0">Scan any QR code below with a phone camera or tap <b>Open via QR</b> to verify two different codes open their matching tree records.</p>
+ return`<p class="mut" style="margin:.3rem 0">Scan any QR code below with a phone camera or tap <b>Open via QR</b> to verify two different codes open their matching tree records. (On <b>localhost</b>, use <b>Open via QR</b> or paste the Tree ID / QR link above.)</p>
  <div class="qr-grid">${S.trees.slice().reverse().map(x=>{
   const url=qrUrlOf(x.id),svg=makeQrSvg(url,3);
   return`<div class="qr-card ${S.direct==x.id.toUpperCase()?"active":""}">
@@ -308,14 +319,15 @@ function qrDirectoryHtml(){
 }
 function directV(){
  const t=S.direct?S.trees.find(x=>x.id.toUpperCase()==S.direct):null;
+ const dqBad=Boolean(S.dErr||(S.direct&&!t));
  const searchCard=`<div class="card">
   <h2>${t?"Look up another tree":"Stakeholder tree lookup"}</h2>
   <p class="mut">Enter a Tree ID (e.g. <b>CHT-001</b>) or paste a scanned QR link to view the tree’s identity and inspection history.</p>
   <div class="row">
-   <div><label for="dq">Tree ID or QR link</label><input id="dq" value="${esc(S.dq||"")}" placeholder="CHT-001 or ?tree=CHT-001" onkeydown="if(event.key=='Enter')lookDirect()"></div>
+   <div><label for="dq">Tree ID or QR link</label><input id="dq" class="${dqBad?"invalid":""}" value="${esc(S.dq||"")}" placeholder="CHT-001 or ?tree=CHT-001" oninput="S.dErr='';this.classList.remove('invalid')" onkeydown="if(event.key=='Enter')lookDirect()"></div>
    <button type="button" onclick="lookDirect()">Open record</button>
   </div>
-  ${S.direct&&!t?`<p class="err" role="alert" style="margin-top:.5rem">No saved tree record found for "${esc(S.direct)}". Check the Tree ID or QR link and try again.</p>`:""}
+  ${S.dErr?`<p class="err" role="alert" style="margin-top:.5rem">${esc(S.dErr)}</p>`:(S.direct&&!t?`<p class="err" role="alert" style="margin-top:.5rem">No saved tree record found for "${esc(S.direct)}". Check the Tree ID or QR link and try again.</p>`:"")}
  </div>`;
  return`<div class="top"><div class="wrap bar"><h3 style="margin:0">🌳 Project Chitoor · Stakeholder View</h3><button class="ghost sm" onclick="exitDirect()">${S.user?"Back to portal":"Sign in"}</button></div></div>
 <div class="wrap">${simBanner}
@@ -346,17 +358,23 @@ async function login(ev){ev.preventDefault();const v=id=>$("#"+id).value.trim(),
  const endpoint=S.role=="worker"?"workers":"donors";
  try{await fetch(`${API}/${endpoint}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.user)})}catch(e){console.error("Account save failed:",e)}
  S.tab="find";draw();return false}
-function out(){S.user=null;S.found=null;S.sel=null;W.treeId=null;W.saved=null;draw()}
+function out(){S.user=null;S.found=null;S.sel=null;W.treeId=null;W.saved=null;W.photo=null;W.st="";W.nt="";draw()}
 function head(){return`<div class="top"><div class="wrap bar"><h3 style="margin:0">🌳 Project Chitoor</h3><span class="mut">${esc(S.user.name)} · Aadhaar ••••${S.user.a4} <button class="ghost sm" onclick="openDirect('')">Stakeholder lookup</button> <button class="ghost sm" onclick="out()">Sign out</button></span></div>`}
 function donorV(){
  const tabs=[["find","1 · Tree ID"],["rep","2 · My reports"],["pay","3 · Payment"]];
  return head()+`<div class="wrap tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" class="${S.tab==k?"on":""}" onclick="S.tab='${k}';draw()">${l}</button>`).join("")}</div></div><div class="wrap">${simBanner}${S.tab=="find"?findV():S.tab=="rep"?repV():payV()}</div>`}
-function findV(){const f=S.found;
+function findV(){const f=S.found,qBad=f==="empty"||f==="none";
  return`<div class="card"><h2>Look up a tree</h2><p class="mut">Enter a tree ID such as CHT-001 or paste a QR link.</p>
-<div class="row"><div><label for="q">Tree unique ID or QR link</label><input id="q" value="${esc(S.q||"")}" placeholder="CHT-001" onkeydown="if(event.key=='Enter')look()"></div><button onclick="look()">Look up</button></div></div>
-${f==="none"?`<p class="err">No tree with that ID. Check the ID and try again.</p>`:f?treeCard(f,f.owner?`<p class="mut">Owned by ${esc(f.owner.name)}.</p>`:`<button onclick="S.sel='${esc(f.id)}';S.tab='pay';draw()">Adopt this tree</button>`):""}
+<div class="row"><div><label for="q">Tree unique ID or QR link</label><input id="q" class="${qBad?"invalid":""}" value="${esc(S.q||"")}" placeholder="CHT-001" oninput="this.classList.remove('invalid')" onkeydown="if(event.key=='Enter')look()"></div><button onclick="look()">Look up</button></div></div>
+${f==="empty"?`<p class="err" role="alert">Enter a Tree ID (for example, CHT-001) or paste a QR link to look up.</p>`:f==="none"?`<p class="err" role="alert">No tree found with ID "${esc(S.q||"")}". Check the ID and try again.</p>`:f?treeCard(f,f.owner?`<p class="mut">Owned by ${esc(f.owner.name)}.</p>`:`<button onclick="S.sel='${esc(f.id)}';S.tab='pay';draw()">Adopt this tree</button>`):""}
 <h3>All trees (${S.trees.length})</h3>${S.trees.length?`<div class="grid">${S.trees.map(t=>`<button class="tile" onclick="S.q='${esc(t.id)}';S.found=S.trees.find(x=>x.id=='${esc(t.id)}');draw()"><b>${esc(t.id)}</b><br><span class="mut">${esc(t.species)}</span><br>${pill(t)}${testBadge(t)}</button>`).join("")}</div>`:`<p class="mut">No trees registered yet. Sign in as a Field worker to register the first tree.</p>`}`}
-function look(){const q=parseTreeQuery($("#q").value);S.q=q;S.found=S.trees.find(t=>t.id.toUpperCase()==q)||"none";draw()}
+async function look(){
+ const q=parseTreeQuery($("#q").value);S.q=q;
+ if(!q){S.found="empty";draw();const el=$("#q");if(el)el.focus();return}
+ await refreshData();
+ S.found=S.trees.find(t=>t.id.toUpperCase()==q)||"none";
+ draw();
+}
 const mine=()=>S.trees.filter(t=>t.owner&&t.owner.phone==S.user.phone&&t.owner.a4==S.user.a4);
 function repV(){const m=mine(),c=k=>m.filter(t=>last(t)==k).length;
  return`<div class="card"><h2>My reports</h2>${m.length?`<p>${m.length} tree(s) · ${c("alive")} healthy · ${c("attention")} needs attention · ${c("dead")} dead · ${c("missing")} missing · ${c("pending")} awaiting first check</p>`:`<p class="mut">You haven’t adopted a tree yet. Look one up in section 1, then pay in section 3.</p>`}</div>${m.map(t=>treeCard(t)).join("")}
@@ -380,14 +398,14 @@ async function pay(){const id=$("#tr").value,amt=+$("#am").value;if(!(amt>=100))
  S.flash=`<b>Payment received (simulated).</b> ${esc(S.user.name)} · ₹${amt} · ${esc(t.id)} (${esc(t.species)}) · ${t.lat}, ${t.lng} · planted ${fmt(t.planted)}<br><span class="hash">Record ${e.hash}</span>`;draw()}
 
 /* --- FIELD INSPECTION FLOW (Step 1: Select Tree -> Step 2: Enter Inspection -> Step 3: Save) --- */
-let W={treeId:null,q:"",qErr:"",gps:null,photo:null,simMode:true,saved:null};
+let W={treeId:null,q:"",qErr:"",gps:null,photo:null,simMode:true,saved:null,st:"",nt:""};
 const simInspImg=(tid,iid)=>"data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 180"><rect width="260" height="180" fill="#eef0dc"/><rect x="8" y="8" width="244" height="164" rx="10" fill="none" stroke="#c99700" stroke-width="2" stroke-dasharray="6 4"/><g stroke="#2f5d3a" stroke-width="3" fill="none"><circle cx="130" cy="70" r="28"/><path d="M130 98v32"/></g><text x="130" y="26" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#a4402f">SIMULATED INSPECTION PHOTO</text><text x="130" y="150" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#1c2a1e">'+tid+' · '+iid+'</text><text x="130" y="166" font-family="sans-serif" font-size="10" text-anchor="middle" fill="#5a6a5b">Not a real field photo</text></svg>');
 const nextInspId=t=>"INSP-"+String(checksOf(t).length+1).padStart(3,"0");
 function selectInspTree(id){
  const clean=parseTreeQuery(id);
  const t=S.trees.find(x=>x.id.toUpperCase()==clean);
  if(!t){W.qErr=`No saved tree found with ID "${clean}".`;draw();return}
- W.treeId=t.id;W.q=t.id;W.qErr="";W.gps=null;W.photo=null;W.saved=null;
+ W.treeId=t.id;W.q=t.id;W.qErr="";W.gps=null;W.photo=null;W.saved=null;W.st="";W.nt="";
  W.simMode=isTestRec(t);
  draw();window.scrollTo(0,0);
 }
@@ -396,11 +414,11 @@ function findInspTree(){
  if(!q){W.qErr="Enter a Tree ID (for example, CHT-001) or tap a tree below.";draw();return}
  selectInspTree(q);
 }
-function clearInspTree(){W.treeId=null;W.gps=null;W.photo=null;W.qErr="";draw()}
-function showInspPv(){
- const box=$("#pv-insp");if(!box)return;
- box.innerHTML=W.photo?`<img src="${W.photo.data}" alt="Inspection photo preview" style="max-width:100%;width:220px;border-radius:12px;border:1px solid var(--line);display:block"><p class="mut">${W.photo.kind=="simulated"?"<b>SIMULATED inspection placeholder.</b> Labelled as simulated when saved.":"Inspection photo ready to save."} <button type="button" class="ghost sm" onclick="W.photo=null;if($('#ph'))$('#ph').value='';showInspPv()">Remove</button></p>`:`<p class="mut">📷 No inspection photo attached yet.</p>`;
+function clearInspTree(){W.treeId=null;W.gps=null;W.photo=null;W.qErr="";W.st="";W.nt="";draw()}
+function inspPvHtml(){
+ return W.photo?`<img src="${W.photo.data}" alt="Inspection photo preview" style="max-width:100%;width:220px;border-radius:12px;border:1px solid var(--line);display:block"><p class="mut">${W.photo.kind=="simulated"?"<b>SIMULATED inspection placeholder.</b> Labelled as simulated when saved.":"Inspection photo ready to save."} <button type="button" class="ghost sm" onclick="W.photo=null;if($('#ph'))$('#ph').value='';showInspPv()">Remove</button></p>`:`<p class="mut">📷 No inspection photo attached yet.</p>`;
 }
+function showInspPv(){const box=$("#pv-insp");if(box)box.innerHTML=inspPvHtml()}
 async function pickInspPhoto(inp){
  const f=inp.files[0];if(!f)return;
  if(!f.type.startsWith("image/")){W.photo=null;$("#pv-insp").innerHTML='<p class="err">Choose an image file.</p>';return}
@@ -444,7 +462,7 @@ ${!t?`<div class="card">
  <h2>Step 1 · Select a tree to inspect</h2>
  <p class="mut">Search by Tree ID or tap a saved tree below to link your inspection.</p>
  <div class="row">
-  <div><label for="wq">Tree unique ID</label><input id="wq" value="${esc(W.q||"")}" placeholder="CHT-001" onkeydown="if(event.key=='Enter'){event.preventDefault();findInspTree()}"></div>
+  <div><label for="wq">Tree unique ID</label><input id="wq" class="${W.qErr?"invalid":""}" value="${esc(W.q||"")}" placeholder="CHT-001" oninput="W.qErr='';this.classList.remove('invalid')" onkeydown="if(event.key=='Enter'){event.preventDefault();findInspTree()}"></div>
   <button type="button" onclick="findInspTree()">Select tree</button>
  </div>
  ${W.qErr?`<p class="err" role="alert">${esc(W.qErr)}</p>`:""}
@@ -462,22 +480,22 @@ ${S.trees.length?`<div class="grid">${S.trees.slice().reverse().map(x=>`<button 
  </div>
  <p class="mut" style="margin:.2rem 0 .4rem">Fields marked with <span class="req">*</span> are required.</p>
  <label for="st">Health status <span class="req">*</span></label>
- <select id="st" onchange="this.classList.remove('invalid');$('#we-st').textContent=''">
-  <option value="">-- Select health status --</option>
-  <option value="alive">Healthy — growing well</option>
-  <option value="attention">Needs attention — dry soil, leaning, or minor damage</option>
-  <option value="dead">Dead — tree did not survive</option>
-  <option value="missing">Missing / Not found — tree not at location</option>
+ <select id="st" onchange="W.st=this.value;this.classList.remove('invalid');$('#we-st').textContent=''">
+  <option value="" ${W.st==""?"selected":""}>-- Select health status --</option>
+  <option value="alive" ${W.st=="alive"?"selected":""}>Healthy — growing well</option>
+  <option value="attention" ${W.st=="attention"?"selected":""}>Needs attention — dry soil, leaning, or minor damage</option>
+  <option value="dead" ${W.st=="dead"?"selected":""}>Dead — tree did not survive</option>
+  <option value="missing" ${W.st=="missing"?"selected":""}>Missing / Not found — tree not at location</option>
  </select>
  <p class="err" id="we-st"></p>
- <label for="nt">Brief observation <span class="req">*</span> <span id="w-cnt" class="mut" style="font-weight:400">(0 / 100)</span></label>
- <input id="nt" maxlength="100" placeholder="e.g. New leaves visible, soil slightly dry" oninput="$('#w-cnt').textContent='('+this.value.length+' / 100)';this.classList.remove('invalid');$('#we-nt').textContent=''">
+ <label for="nt">Brief observation <span class="req">*</span> <span id="w-cnt" class="mut" style="font-weight:400">(${W.nt.length} / 100)</span></label>
+ <input id="nt" maxlength="100" value="${esc(W.nt)}" placeholder="e.g. New leaves visible, soil slightly dry" oninput="W.nt=this.value;$('#w-cnt').textContent='('+this.value.length+' / 100)';this.classList.remove('invalid');$('#we-nt').textContent=''">
  <p class="err" id="we-nt"></p>
  <label for="ph">Inspection photo <span class="req">*</span></label>
  <p class="mut" style="margin:.15rem 0 .45rem">Use simulated or approved tree photos only. Avoid including people in photos unless you have permission.</p>
  <input id="ph" type="file" accept="image/*" capture="environment" onchange="pickInspPhoto(this)">
  <p class="row" style="margin:.5rem 0"><button type="button" class="ghost sm" onclick="simInspPick()">Use simulated inspection photo</button></p>
- <div id="pv-insp"><p class="mut">📷 No inspection photo attached yet.</p></div>
+ <div id="pv-insp">${inspPvHtml()}</div>
  <p class="err" id="we-ph"></p>
  <label style="display:flex;align-items:center;gap:.5rem;margin-top:.8rem"><input type="checkbox" id="dm" ${W.simMode?"checked":""} onchange="toggleSimInsp(this)" style="width:auto"><span><b>Simulated inspection (test data)</b> — skip live GPS &amp; trunk tag check</span></label>
  <div id="field-verify" ${W.simMode?"hidden":""} style="margin-top:.6rem;padding:.75rem;border:1px solid var(--line);border-radius:12px">
@@ -538,7 +556,7 @@ async function submitCheck(ev){
  const rec={type:"check",inspectionId:inspId,treeId:t.id,t:ts,status:st,note:nt,photoKey,photo:ph,photoKind:im.kind,dist:d,simulated:sim||isTestRec(t),by:S.user.name+" (worker)"};
  await add(t,rec);
  try{await save(t)}catch(e){t.events.length=prevLen;unlock();return fail("Failed to save inspection record to server. Please try again.")}
- W.saved=rec;W.treeId=null;W.photo=null;W.gps=null;draw();window.scrollTo(0,0);return false;
+ W.saved=rec;W.treeId=null;W.photo=null;W.gps=null;W.st="";W.nt="";draw();window.scrollTo(0,0);return false;
 }
 
 const SAMPLES=[
@@ -557,7 +575,7 @@ function findRec(){
  if(!t){R.qErr=`No saved record with ID "${q}".`;draw();return}
  openRec(t.id);
 }
-function regV(){P=null;const o=R.open&&S.trees.find(t=>t.id==R.open),k=R.ok&&S.trees.find(t=>t.id==R.ok),today=new Date().toISOString().slice(0,10);
+function regV(){P=null;const o=R.open&&S.trees.find(t=>t.id==R.open),k=R.ok&&S.trees.find(t=>t.id==R.ok),today=todayStr();
  return`${simBanner}
 ${k?`<div class="card" style="background:var(--sage)"><h2>✓ Tree saved${isTestRec(k)?" (Simulated test record)":""}</h2><p><b>${esc(k.id)}</b> · ${esc(k.species)} · ${esc(k.cluster)} · initial health: ${esc(healthOf(k))} · <span class="pill ${locStatus(k).cls}">${locStatus(k).txt}</span> · <span class="pill ${imgStatus(k).cls}">${imgStatus(k).txt}</span></p>${imgBlock(k,false)}<button onclick="openRec('${esc(k.id)}')">Open saved record</button></div>`:""}
 ${o?treeCard(o,photoCtl(o))+`<p><button class="ghost" onclick="R.open=null;draw()">Close record</button></p>`:""}
@@ -618,7 +636,7 @@ async function reg(ev){
   {ok:setErr("rc","r-c",cl.length<2?"Enter the cluster or village name.":""),focus:"rc",label:"Cluster or village"},
   {ok:setErr(latBad?"rla":"rlo","r-l",(latBad||lngBad)?"Enter a valid latitude (-90 to 90) and longitude (-180 to 180).":""),focus:latBad?"rla":"rlo",label:"Location coordinates"},
   {ok:setErr("rh","r-h",!hl?"Select the tree's initial health.":""),focus:"rh",label:"Initial health"},
-  {ok:setErr("rd","r-d",(!d||d>new Date().toISOString().slice(0,10))?"Enter a valid planting date that is not in the future.":""),focus:"rd",label:"Planting date"}
+  {ok:setErr("rd","r-d",(!d||d>todayStr())?"Enter a valid planting date that is not in the future.":""),focus:"rd",label:"Planting date"}
  ];
  $("#rla").classList.toggle("invalid",latBad);
  $("#rlo").classList.toggle("invalid",lngBad);
